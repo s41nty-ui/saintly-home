@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Saintly Home">
 <script src="vendor/tailwind.js"></script>
+<script src="vendor/supabase.js"></script>
 <style>
 @font-face{font-family:"Libre Caslon Text";src:url(vendor/libre-caslon.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Hanken Grotesk";src:url(vendor/hanken.woff2) format("woff2");font-weight:400 700;font-display:swap}
@@ -100,19 +101,69 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const nice=s=>s===now()?'Today':s===add(now(),1)?'Tomorrow':date(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const COLOURS=['#6b2a3a','#365470','#7b6330','#4a6741','#5b4a73','#8a4a35'];
 
-function sample(){const t=now();return{me:'p1',
- people:[{id:'p1',name:'Alex',colour:COLOURS[0]},{id:'p2',name:'Sam',colour:COLOURS[1]},{id:'p3',name:'Jo',colour:COLOURS[2]}],
- chores:[{id:'c1',title:'Put the bins out',who:'p1',due:t,repeat:'weekly'},{id:'c2',title:'Empty the dishwasher',who:'',due:t,repeat:'daily'},{id:'c3',title:'Hoover downstairs',who:'p2',due:add(t,1),repeat:'weekly'},{id:'c4',title:'Book the boiler service',who:'p3',due:add(t,3),repeat:''}],
- log:[{id:'l1',chore:'',title:'Cleaned the bathroom',who:'p1',at:Date.now()},{id:'l2',chore:'',title:'Cooked dinner',who:'p2',at:Date.now()},{id:'l3',chore:'',title:'Ironing',who:'p3',at:Date.now()}],
- shop:[{id:'s1',title:'Milk',who:'p1'},{id:'s2',title:'Bread',who:'p2'},{id:'s3',title:'Washing-up liquid',who:'p3'},{id:'s4',title:'Teabags',who:'p1',done:true}],
- events:[{id:'e1',title:'Dentist',who:'p2',date:t,time:'14:30'},{id:'e2',title:'Sunday lunch at ours',who:'',date:add(t,3),time:'13:00'}],
- messages:[{id:'m1',who:'p2',text:'Parcel coming this afternoon. Can someone be in?',at:Date.now()-36e5}]}}
-let S,saveFailed=false;
-try{S=JSON.parse(localStorage.getItem(KEY))||sample()}catch{S=sample()}
-// Move anyone still on an original default colour to its Heritage green equivalent, once.
-if(S.theme!==2){const OLD=['#96295c','#2c6f9b','#a85a0c','#4d7a2a','#694a9c','#b23a2e'];S.people.forEach(p=>{const i=OLD.indexOf(p.colour);if(i>=0)p.colour=COLOURS[i]});S.theme=2;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+// ---- Shared family data (Supabase). Only people on the family list, signed in with an emailed code, can read or change it.
+const sb=supabase.createClient('https://avanmoxzhsfpubgqtjpw.supabase.co','sb_publishable_ChmT_IqV2fQZZwAe3GPaUA_hCwIwPB5',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'saintly-auth'}});
+const KINDS=['chores','log','shop','events','messages'], CK='saintly-shared-v1';
+// What this phone held before sharing. Copied into the family space when the family is first set up on this phone.
+let OLD=null;try{OLD=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(OLD&&OLD.people&&OLD.theme!==2){const was=['#96295c','#2c6f9b','#a85a0c','#4d7a2a','#694a9c','#b23a2e'];OLD.people.forEach(p=>{const i=was.indexOf(p.colour);if(i>=0)p.colour=COLOURS[i]})}
+const empty=()=>({me:'',people:[],chores:[],log:[],shop:[],events:[],messages:[]});
+let S=empty(),synced={},mode='loading',isAdmin=false,adminName='',myEmail='',authStep={},offlineSaid=false;
+let C=null;try{C=JSON.parse(localStorage.getItem(CK))}catch{}
 let mine=false,sel=now(),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),undoFn,timer;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{saveFailed=true}render();if(saveFailed)toast('Not saved. This browser is blocking storage.')};
+const cacheSave=()=>{try{localStorage.setItem(CK,JSON.stringify({S,synced,email:myEmail,isAdmin,adminName}))}catch{}};
+const pj=p=>JSON.stringify({id:p.id,name:p.name,colour:p.colour,email:p.email||null,gone:!!p.gone});
+function snapshot(){const m={};S.people.forEach(p=>m['p:'+p.id]=pj(p));KINDS.forEach(k=>S[k].forEach(x=>m['i:'+x.id]=JSON.stringify([k,x])));return m}
+function rebuild(R){const me=S.me;S=empty();S.me=me;for(const[k,v]of Object.entries(R)){if(k[0]==='p')S.people.push(JSON.parse(v));else{const[kind,x]=JSON.parse(v);S[kind].push(x)}}}
+// Send anything changed on this phone. If it fails (offline), it stays waiting and is sent next time.
+let pushing=false,again=false;
+async function push(){
+ if(mode!=='app')return;if(pushing){again=true;return}pushing=true;
+ try{do{again=false;const L=snapshot(),items=[],dels=[],ppl=[],sent=[];
+  for(const k in L)if(L[k]!==synced[k]){if(k[0]==='i'){const[kind,data]=JSON.parse(L[k]);items.push({id:data.id,kind,data,deleted:false});sent.push(k)}else if(isAdmin){ppl.push(JSON.parse(L[k]));sent.push(k)}}
+  for(const k in synced)if(!(k in L)&&k[0]==='i')dels.push(k.slice(2));
+  if(!sent.length&&!dels.length)break;
+  const res=await Promise.all([ppl.length&&sb.from('members').upsert(ppl),items.length&&sb.from('items').upsert(items),dels.length&&sb.from('items').update({deleted:true}).in('id',dels)]);
+  if(res.some(r=>r&&r.error)){if(!offlineSaid){offlineSaid=true;toast("Saved on this phone. It will be shared when you're back online.")}break}
+  offlineSaid=false;sent.forEach(k=>synced[k]=L[k]);dels.forEach(id=>delete synced['i:'+id]);cacheSave();
+ }while(again)}finally{pushing=false}
+}
+// Fetch the family's latest, keeping anything this phone hasn't managed to send yet.
+let pulling=null;
+function pull(){if(!pulling)pulling=(async()=>{
+ const[m,i]=await Promise.all([sb.from('members').select('*').order('created_at'),sb.from('items').select('id,kind,data').eq('deleted',false).order('created_at')]);
+ if(m.error||i.error){if(mode!=='app'){mode='error';render()}return}
+ const me=m.data.find(p=>p.email===myEmail&&!p.gone);
+ if(!me){if(m.data.length){mode='notmember'}else{const{data:exists,error}=await sb.rpc('family_exists');mode=error?'error':exists?'notmember':'setup'}render();return}
+ S.me=me.id;isAdmin=me.is_admin;adminName=(m.data.find(p=>p.is_admin&&!p.gone)||{}).name||'';
+ const SV={};m.data.forEach(p=>SV['p:'+p.id]=pj(p));i.data.forEach(r=>{if(KINDS.includes(r.kind))SV['i:'+r.id]=JSON.stringify([r.kind,r.data])});
+ const L=snapshot(),R={...SV};
+ for(const k of new Set([...Object.keys(L),...Object.keys(synced)]))if(L[k]!==synced[k]){if(k in L)R[k]=L[k];else delete R[k]}
+ const before=JSON.stringify(S),wasApp=mode==='app';rebuild(R);synced=SV;mode='app';cacheSave();
+ if(!wasApp||JSON.stringify(S)!==before)render();push();
+})().finally(()=>pulling=null);return pulling}
+let chan;
+function listen(){if(chan)return;let t;const soon=()=>{clearTimeout(t);t=setTimeout(pull,300)};
+ chan=sb.channel('family').on('postgres_changes',{event:'*',schema:'public',table:'items'},soon).on('postgres_changes',{event:'*',schema:'public',table:'members'},soon).subscribe()}
+async function start(){
+ const{data:{session}}=await sb.auth.getSession();
+ if(!session){mode='signin';render();return}
+ myEmail=(session.user.email||'').toLowerCase();
+ if(C&&C.email===myEmail&&C.S&&C.S.people.length){S=C.S;synced=C.synced||{};isAdmin=!!C.isAdmin;adminName=C.adminName||'';mode='app';render()}
+ C=null;await pull();listen();
+}
+// The first person to sign in sets up the family, bringing this phone's existing lists with them.
+async function setupFamily(name){
+ const o=OLD&&OLD.people?OLD:null,oldMe=o&&o.people.find(p=>p.id===o.me);
+ const id=oldMe?oldMe.id:uid(),colour=oldMe?oldMe.colour:COLOURS[0];
+ const{data,error}=await sb.rpc('become_first_admin',{p_id:id,p_name:name,p_colour:colour});
+ if(error||!data){toast("Couldn't set up the family. Please try again.");return pull()}
+ const meP={id,name,colour,email:myEmail,gone:false};
+ S=empty();S.me=id;S.people.push(meP);synced={['p:'+id]:pj(meP)};isAdmin=true;adminName=name;mode='app';
+ if(o){o.people.filter(p=>p.id!==id).forEach(p=>S.people.push({id:p.id,name:p.name,colour:p.colour,email:null,gone:!!p.gone}));KINDS.forEach(k=>S[k]=(o[k]||[]).map(x=>({...x})))}
+ save();listen();toast("You're set up. Now add everyone's email in the family list.");
+}
+const save=()=>{cacheSave();render();push()};
 const live=()=>S.people.filter(p=>!p.gone);
 const person=id=>S.people.find(p=>p.id===id)||{name:'Anyone',colour:'#55655a'};
 const dot=id=>`<span class="dot" style="background:${esc(person(id).colour)}"></span>`;
@@ -147,16 +198,35 @@ messages(){
  ([...S.messages].sort((a,b)=>b.at-a.at).map(m=>`<div class="msg" style="--c:${esc(person(m.who).colour)}"><strong>${esc(person(m.who).name)}</strong> <span class="meta" style="display:inline">${new Date(m.at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span><p style="white-space:pre-wrap">${esc(m.text)}</p>${m.who===S.me?`<button class="btn danger" style="padding:0" data-a="delmsg" data-id="${m.id}">Delete</button>`:''}</div>`).join('')||'<p class="empty">No messages yet. Post the first one.</p>')}
 };
 const FIG={dad:'saint.png',mam:'mam.png',izzy:'izzy.png',isaac:'isaac.png'}; // family members with their own picture on the top stripe
+function gate(){
+ const p=t=>`<p style="margin:12px 0 22px">${t}</p>`;
+ if(mode==='signin')return authStep.sent
+  ?`<h2>Check your email</h2>${p(`We've sent a code to <b>${esc(authStep.email)}</b>. It can take a minute to arrive, so check your junk folder too.`)}<form data-f="code"><label class="field">Code from the email<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label><div class="flex flex-wrap gap-2"><button class="btn">Sign in</button><button type="button" class="btn quiet" data-a="restart">Use a different email</button></div></form>`
+  :`<h2>Welcome</h2>${p("Sign in with your email address. We'll email you a code to type in. You only need to do this once on each phone.")}<form data-f="email"><label class="field">Your email<input name="email" type="email" autocomplete="email" required></label><button class="btn">Send me a code</button></form>`;
+ if(mode==='setup'){const o=OLD&&OLD.people&&OLD.people.find(x=>x.id===OLD.me);
+  return`<h2>Set up the family</h2>${p("You're the first to sign in, so you'll look after the family list. Anything already on this phone will be shared with the family.")}<form data-f="setup"><label class="field">Your name<input name="name" maxlength="20" value="${esc(o?o.name:'')}" required></label><button class="btn">Start</button></form>`}
+ if(mode==='notmember')return`<h2>Not on the family list yet</h2>${p(`<b>${esc(myEmail)}</b> isn't on the Saintly Home family list. Ask whoever looks after the family list to add this email address, then tap Try again.`)}<div class="flex flex-wrap gap-2"><button class="btn" data-a="retry">Try again</button><button class="btn quiet" data-a="signout">Use a different email</button></div>`;
+ if(mode==='error')return`<h2>Can't connect</h2>${p("Check you're online, then try again.")}<button class="btn" data-a="retry">Try again</button>`;
+ return'<p class="empty">Loading…</p>';
+}
 function render(){
+ const app=mode==='app';$('#me').hidden=!app;$('nav').hidden=!app;
+ if(!app){$('#towel').innerHTML='';$('#view').innerHTML=gate();return}
  $('#towel').innerHTML=live().map(p=>`<button class="stripe" data-a="family" aria-label="${esc(p.name)}, edit family" style="background:${esc(p.colour)}">${FIG[p.name.trim().toLowerCase()]?`<img class="saint ${p.name.trim().toLowerCase()}" src="icons/${FIG[p.name.trim().toLowerCase()]}" alt="">`:`<svg class="who" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 22c0-5 3.8-8.5 8.5-8.5s8.5 3.5 8.5 8.5z"/></svg>`}</button>`).join('');
  $('#me').innerHTML=dot(S.me)+esc(person(S.me).name);
  $('#tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-a="tab" data-id="${k}" ${k===tab()?'aria-current="page"':''}>${v}</button>`).join('');
- $('#view').innerHTML=VIEWS[tab()]();
+ // Keep anything half-typed when the lists refresh from the family.
+ const keep={},v=$('#view'),foc=v.contains(document.activeElement)&&document.activeElement.name;v.querySelectorAll('input[name],textarea[name]').forEach(x=>{if(x.value)keep[x.name]=x.value});
+ v.innerHTML=VIEWS[tab()]();
+ for(const n in keep){const x=v.querySelector(`[name="${n}"]`);if(x&&!x.value)x.value=keep[n]}if(foc){const x=v.querySelector(`[name="${foc}"]`);if(x)x.focus()}
 }
 const opts=(v,any)=>`<option value="">${any}</option>`+live().map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.name)}</option>`).join('');
 const foot=(id,del)=>`<div class="flex items-center gap-2" style="margin-top:20px"><button class="btn">Save</button><button type="button" class="btn quiet" data-a="close">Cancel</button>${id?`<button type="button" class="btn danger" data-a="${del}" data-id="${id}">Delete</button>`:''}</div>`;
 function open(html){$('#dlg').innerHTML=html;if(!$('#dlg').open)$('#dlg').showModal()}
-function family(){open(`<h2>Family</h2><label class="field" style="margin-top:16px">Who is using this device?<select id="who">${live().map(p=>`<option value="${p.id}" ${p.id===S.me?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><form data-f="people">${live().map(p=>`<div class="row"><input type="color" name="c_${p.id}" value="${esc(p.colour)}" aria-label="Colour for ${esc(p.name)}"><input name="n_${p.id}" value="${esc(p.name)}" maxlength="20" required aria-label="Name">${live().length>1?`<button type="button" class="btn danger" data-a="delperson" data-id="${p.id}">Remove</button>`:''}</div>`).join('')}<label class="field" style="margin-top:16px">Add someone<input name="new" maxlength="20" placeholder="Name"></label>${foot()}</form><button class="btn danger" style="margin-top:14px" data-a="wipe">Clear chores, shopping, events and messages</button>`)}
+function family(){
+ const out=`<p class="meta" style="margin-top:22px">Signed in as ${esc(myEmail)}</p><button class="btn quiet" style="margin-top:8px" data-a="signout">Sign out on this phone</button>`;
+ if(!isAdmin)return open(`<h2>Family</h2><div style="margin-top:10px">${live().map(p=>`<div class="row">${dot(p.id)}<span class="body">${esc(p.name)}${p.id===S.me?' (you)':''}</span></div>`).join('')}</div><p class="meta" style="margin-top:12px">${adminName?esc(adminName)+' looks':'One person looks'} after the family list.</p>${out}<div style="margin-top:18px"><button class="btn" data-a="close">Close</button></div>`);
+ open(`<h2>Family</h2><p class="meta" style="margin-top:6px">Only people with an email here can sign in.</p><form data-f="people">${live().map(p=>`<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="flex items-center gap-2"><input type="color" name="c_${p.id}" value="${esc(p.colour)}" aria-label="Colour for ${esc(p.name)}"><input name="n_${p.id}" value="${esc(p.name)}" maxlength="20" required aria-label="Name">${p.id!==S.me?`<button type="button" class="btn danger" data-a="delperson" data-id="${p.id}">Remove</button>`:''}</div><input name="e_${p.id}" type="email" value="${esc(p.email||'')}" placeholder="Email address" aria-label="Email for ${esc(p.name)}" style="margin-top:8px" ${p.id===S.me?'readonly':''}></div>`).join('')}<label class="field" style="margin-top:16px">Add someone<input name="new" maxlength="20" placeholder="Name"></label><input name="newemail" type="email" placeholder="Their email address" aria-label="New person's email">${foot()}</form><button class="btn danger" style="margin-top:14px" data-a="wipe">Clear chores, shopping, events and messages</button>${out}`)}
 function reopen(id){const l=S.log.find(x=>x.id===id);if(!l)return;S.log=S.log.filter(x=>x!==l);const c=S.chores.find(x=>x.id===l.chore);
  if(c){c.done=false;if(l.due&&l.due<c.due)c.due=l.due}else S.chores.push({id:uid(),title:l.title,who:person(l.who).gone?"":l.who,due:now(),repeat:""})}
 const A={family,
@@ -176,25 +246,48 @@ const A={family,
   open(`<h2 style="margin-bottom:16px">${id?'Edit event':'Add event'}</h2><form data-f="event" data-id="${id||''}"><label class="field">Event<input name="title" value="${esc(e.title)}" maxlength="120" required></label><label class="field">Who<select name="who">${opts(e.who,'Everyone')}</select></label><div class="grid grid-cols-2 gap-3"><label class="field">Date<input name="date" type="date" value="${e.date}" required></label><label class="field">Time (optional)<input name="time" type="time" value="${esc(e.time)}"></label></div>${foot(id,'delevent')}</form>`)},
  delevent(id){const e=S.events.find(x=>x.id===id);S.events=S.events.filter(x=>x.id!==id);$('#dlg').close();save();toast('Event deleted',()=>S.events.push(e))},
  delmsg(id){const m=S.messages.find(x=>x.id===id);S.messages=S.messages.filter(x=>x.id!==id);save();toast('Message deleted',()=>S.messages.push(m))},
- delperson(id){if(!confirm(`Remove ${person(id).name}? Their chores will change to Anyone.`))return;person(id).gone=true;[...S.chores,...S.events].forEach(x=>{if(x.who===id)x.who=''});if(S.me===id)S.me=live()[0].id;save();family()},
+ delperson(id){if(!isAdmin||id===S.me||!confirm(`Remove ${person(id).name}? They won't be able to sign in, and their chores will change to Anyone.`))return;const p=person(id);p.gone=true;p.email=null;[...S.chores,...S.events].forEach(x=>{if(x.who===id)x.who=''});save();family()},
+ async signout(){if(mode==='app'&&!confirm('Sign out on this phone? You can sign back in with your email.'))return;await sb.auth.signOut({scope:'local'}).catch(()=>{});try{localStorage.removeItem(CK)}catch{}
+  S=empty();synced={};isAdmin=false;adminName='';myEmail='';authStep={};mode='signin';if($('#dlg').open)$('#dlg').close();render()},
+ retry(){mode='loading';render();start()},restart(){authStep={};render()},
  wipe(){if(!confirm('Clear everything except the people? This cannot be undone.'))return;S.chores=[];S.log=[];S.shop=[];S.events=[];S.messages=[];$('#dlg').close();save()}
 };
 const F={
  shop(d){S.shop.push({id:uid(),title:d.title,who:S.me})},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
  chore(d,id){const c=S.chores.find(x=>x.id===id);if(c){if(c.due!==d.due)delete c.day;Object.assign(c,d)}else S.chores.push({id:uid(),...d})},
  event(d,id){const e=S.events.find(x=>x.id===id);e?Object.assign(e,d):S.events.push({id:uid(),...d});sel=d.date;month=date(d.date);month.setDate(1)},
- people(d){live().forEach(p=>{p.name=d['n_'+p.id]||p.name;p.colour=d['c_'+p.id]});if(d.new)S.people.push({id:uid(),name:d.new,colour:COLOURS[S.people.length%COLOURS.length]})}
+ people(d){if(!isAdmin)return'Only '+(adminName||'one person')+' can change the family list.';
+  const em=e=>(e||'').toLowerCase()||null,emails=[...live().map(p=>p.id===S.me?p.email:em(d['e_'+p.id])),em(d.newemail)].filter(Boolean);
+  if(new Set(emails).size!==emails.length)return'Two people have the same email address.';
+  if(d.newemail&&!d.new)return'Add a name for the new person.';
+  live().forEach(p=>{p.name=d['n_'+p.id]||p.name;p.colour=d['c_'+p.id];if(p.id!==S.me)p.email=em(d['e_'+p.id])});
+  if(d.new)S.people.push({id:uid(),name:d.new,colour:COLOURS[S.people.length%COLOURS.length],email:em(d.newemail),gone:false})}
+};
+// Sign-in and set-up forms (before the family lists are showing).
+const G={
+ async email(d){const email=d.email.toLowerCase(),{error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
+  if(error)return toast(error.status===429?'Too many tries. Wait a few minutes, then try again.':"Couldn't send the email. Check the address and try again.");
+  authStep={email,sent:true};render();$('[name=code]').focus()},
+ async code(d){const{error}=await sb.auth.verifyOtp({email:authStep.email,token:d.code.replace(/\s/g,''),type:'email'});
+  if(error)return toast("That code didn't work. Check it, or tap Use a different email to get a new one.");
+  authStep={};mode='loading';render();start()},
+ setup(d){return setupFamily(d.name)}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.id)});
 $('#me').onclick=family;
-document.addEventListener('change',e=>{if(e.target.id==='who'){S.me=e.target.value;save()}});
-document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));for(const k in d)d[k]=d[k].trim();
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));for(const k in d)d[k]=d[k].trim();
  if(('title'in d&&!d.title)||('text'in d&&!d.text))return;
- const key=f.dataset.f;F[key](d,f.dataset.id);if($('#dlg').open)$('#dlg').close();save();if(key==='shop')$('[data-f=shop] input').focus()});
-addEventListener('hashchange',render);render();
+ const key=f.dataset.f;
+ if(G[key]){const b=f.querySelector('.btn');if(b.disabled)return;b.disabled=true;b.style.opacity=.6;try{await G[key](d)}finally{b.disabled=false;b.style.opacity=''}return}
+ const problem=F[key](d,f.dataset.id);if(typeof problem==='string')return toast(problem);
+ f.reset();if($('#dlg').open)$('#dlg').close();save();if(key==='shop')$('[data-f=shop] input').focus()});
+addEventListener('hashchange',render);render();start().catch(()=>{mode='error';render()});
+// Catch up whenever the app comes back on screen or back online, and every half minute while it's open.
+const catchUp=()=>{if(mode==='app'&&!document.hidden)push().then(pull)};
+addEventListener('online',catchUp);setInterval(catchUp,30000);
 // A home-screen app can stay open overnight, so refresh when the date has changed.
 let shown=now();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shown!==now()&&!$('#dlg').open){shown=now();sel=now();month=date(now());month.setDate(1);render()}});
+document.addEventListener('visibilitychange',()=>{catchUp();if(!document.hidden&&shown!==now()&&!$('#dlg').open){shown=now();sel=now();month=date(now());month.setDate(1);render()}});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script>
