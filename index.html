@@ -259,7 +259,7 @@ const A={family,
  wipe(){if(!confirm('Clear everything except the people? This cannot be undone.'))return;S.chores=[];S.log=[];S.shop=[];S.events=[];S.messages=[];$('#dlg').close();save()}
 };
 const F={
- shop(d){const k=s=>s.toLowerCase().replace(/\s+/g,' ');if(S.shop.some(x=>!x.done&&k(x.title)===k(d.title)))return'Silly Dinks';S.shop.push({id:uid(),title:d.title,who:S.me})},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
+ shop(d){const k=s=>s.toLowerCase().replace(/\s+/g,' ');if(S.shop.some(x=>!x.done&&k(x.title)===k(d.title)))return"Silly Dinks - it's already on the list";S.shop.push({id:uid(),title:d.title,who:S.me})},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
  chore(d,id){const c=S.chores.find(x=>x.id===id);if(c){if(c.due!==d.due)delete c.day;Object.assign(c,d)}else S.chores.push({id:uid(),...d})},
  event(d,id){const e=S.events.find(x=>x.id===id);e?Object.assign(e,d):S.events.push({id:uid(),...d});sel=d.date;month=date(d.date);month.setDate(1)},
  people(d){if(!isAdmin)return'Only '+(adminName||'one person')+' can change the family list.';
