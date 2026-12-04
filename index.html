@@ -33,6 +33,8 @@ button:hover{opacity:.82}button:active{transform:scale(.95)}
 .towel{display:flex;height:76px;position:relative;overflow:hidden;background:var(--wash);gap:5px}
 .stripe{flex:1 1 0;min-width:0;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;overflow:hidden;white-space:nowrap}
 .towel .stripe:focus-visible{outline-color:#fff;outline-offset:-6px}.towel .stripe:active{transform:scale(.98)}
+.stripe .who{width:30px;height:30px;fill:#fff;flex:none}
+.stripe .saint{height:60px;width:auto;flex:none}.stripe .saint.mam{height:56px}.stripe .saint.izzy{height:56px}.stripe .saint.isaac{height:52px}
 .stripe span{font:400 20px/1.3 "Libre Caslon Text",Georgia,serif;overflow:hidden;text-overflow:ellipsis}
 .towel::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.16;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),repeating-linear-gradient(0deg,#0005 0 1px,transparent 1px 3px)}
 .me{min-height:44px;padding:0 14px;border-radius:22px;background:var(--wash);font-weight:600;display:flex;align-items:center;gap:8px}
@@ -144,8 +146,9 @@ messages(){
  return head('Messages')+`<form data-f="msg"><textarea name="text" rows="3" aria-label="Message" placeholder="Write to the family" maxlength="1000" required></textarea><button class="btn" style="margin:8px 0 26px">Post message</button></form>`+
  ([...S.messages].sort((a,b)=>b.at-a.at).map(m=>`<div class="msg" style="--c:${esc(person(m.who).colour)}"><strong>${esc(person(m.who).name)}</strong> <span class="meta" style="display:inline">${new Date(m.at).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span><p style="white-space:pre-wrap">${esc(m.text)}</p>${m.who===S.me?`<button class="btn danger" style="padding:0" data-a="delmsg" data-id="${m.id}">Delete</button>`:''}</div>`).join('')||'<p class="empty">No messages yet. Post the first one.</p>')}
 };
+const FIG={dad:'saint.png',mam:'mam.png',izzy:'izzy.png',isaac:'isaac.png'}; // family members with their own picture on the top stripe
 function render(){
- $('#towel').innerHTML=live().map(p=>`<button class="stripe" data-a="family" aria-label="${esc(p.name)}, edit family" style="background:${esc(p.colour)}"><span>${esc(p.name)}</span></button>`).join('');
+ $('#towel').innerHTML=live().map(p=>`<button class="stripe" data-a="family" aria-label="${esc(p.name)}, edit family" style="background:${esc(p.colour)}">${FIG[p.name.trim().toLowerCase()]?`<img class="saint ${p.name.trim().toLowerCase()}" src="icons/${FIG[p.name.trim().toLowerCase()]}" alt="">`:`<svg class="who" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 22c0-5 3.8-8.5 8.5-8.5s8.5 3.5 8.5 8.5z"/></svg>`}</button>`).join('');
  $('#me').innerHTML=dot(S.me)+esc(person(S.me).name);
  $('#tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-a="tab" data-id="${k}" ${k===tab()?'aria-current="page"':''}>${v}</button>`).join('');
  $('#view').innerHTML=VIEWS[tab()]();
