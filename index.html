@@ -182,6 +182,8 @@ const dot=id=>`<span class="dot" style="background:${esc(person(id).colour)}"></
 const weekStart=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return+d};
 function toast(text,fn){undoFn=fn;clearTimeout(timer);$('#toast').innerHTML=`<span>${esc(text)}</span>${fn?'<button data-a="undo">Undo</button>':''}`;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,6000)}
 
+// Event reminders. All-day events count from 8am.
+const REMIND=[['none','No reminder'],['0','At the start (8am if all day)'],['15','15 minutes before'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['1440','1 day before']];
 const TABS={chores:'To-do',shopping:'Shopping',calendar:'Calendar',events:'Events',messages:'Messages'};
 const tab=()=>TABS[location.hash.slice(1)]?location.hash.slice(1):'chores';
 const head=(t,a,label)=>`<div class="flex items-center justify-between" style="margin-bottom:16px"><h2>${t}</h2>${a?`<button class="btn" data-a="${a}">${label}</button>`:''}</div>`;
@@ -261,7 +263,7 @@ const A={family,
  clear(){const old=S.shop;S.shop=old.filter(x=>!x.done);save();toast('Bought items cleared',()=>S.shop=old)},
  day(id){sel=id;render()},prev(){month=new Date(month.getFullYear(),month.getMonth()-1,1);render()},next(){month=new Date(month.getFullYear(),month.getMonth()+1,1);render()},
  event(id){const e=S.events.find(x=>x.id===id)||{title:'',who:'',date:sel,time:''};
-  open(`<h2 style="margin-bottom:16px">${id?'Edit event':'Add event'}</h2><form data-f="event" data-id="${id||''}"><label class="field">Event<input name="title" value="${esc(e.title)}" maxlength="120" required></label><label class="field">Who<select name="who">${opts(e.who,'Everyone')}</select></label><div class="grid grid-cols-2 gap-3"><label class="field">Date<input name="date" type="date" value="${e.date}" required></label><label class="field">Time (optional)<input name="time" type="time" value="${esc(e.time)}"></label></div>${foot(id,'delevent')}</form>`)},
+  open(`<h2 style="margin-bottom:16px">${id?'Edit event':'Add event'}</h2><form data-f="event" data-id="${id||''}"><label class="field">Event<input name="title" value="${esc(e.title)}" maxlength="120" required></label><label class="field">Who<select name="who">${opts(e.who,'Everyone')}</select></label><div class="grid grid-cols-2 gap-3"><label class="field">Date<input name="date" type="date" value="${e.date}" required></label><label class="field">Time (optional)<input name="time" type="time" value="${esc(e.time)}"></label></div><label class="field">Reminder<select name="remind">${REMIND.map(([v,t])=>`<option value="${v}" ${v===(e.remind??(e.time||!id?'60':'0'))?'selected':''}>${t}</option>`).join('')}</select></label>${foot(id,'delevent')}</form>`)},
  delevent(id){const e=S.events.find(x=>x.id===id);S.events=S.events.filter(x=>x.id!==id);$('#dlg').close();save();toast('Event deleted',()=>S.events.push(e))},
  delmsg(id){const m=S.messages.find(x=>x.id===id);S.messages=S.messages.filter(x=>x.id!==id);save();toast('Message deleted',()=>S.messages.push(m))},
  delperson(id){if(!isAdmin||id===S.me||!confirm(`Remove ${person(id).name}? They won't be able to sign in, and their to-dos will change to Anyone.`))return;const p=person(id);p.gone=true;p.email=null;[...S.chores,...S.events].forEach(x=>{if(x.who===id)x.who=''});save();family()},

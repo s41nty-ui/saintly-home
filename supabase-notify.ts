@@ -63,21 +63,29 @@ async function item(b: { kind: string; id: string; data: Record<string, string>;
   }
 }
 
-// Timed events: about an hour before. All-day events: from 8am on the day.
+// "2026-12-05 18:30" moved by some minutes (UK clock time, worked out as plain clock arithmetic).
+function shift(at: string, min: number) {
+  const [d, t] = at.split(' '), [y, m, day] = d.split('-').map(Number), [h, mi] = t.split(':').map(Number);
+  return new Date(Date.UTC(y, m - 1, day, h, mi) + min * 60e3).toISOString().slice(0, 16).replace('T', ' ');
+}
+// Each event says when to remind (minutes before it starts, or "none"). All-day events start at 8am.
+// Events made before the Reminder setting: 1 hour before, or 8am for all-day events.
 async function reminders(people: Member[]) {
-  const now = ukTime(Date.now()), soon = ukTime(Date.now() + 3600e3), today = now.slice(0, 10);
+  const now = ukTime(Date.now());
   const { data: events } = await db.from('items').select('id, data').eq('kind', 'events').eq('deleted', false);
   const live = people.filter(p => !p.gone);
   for (const e of events || []) {
     const d = e.data as Record<string, string>;
-    if (!d.date) continue;
-    const at = d.time ? `${d.date} ${d.time}` : '';
-    const due = at ? at > now && at <= soon : d.date === today && now.slice(11) >= '08:00';
-    if (!due) continue;
-    const { error } = await db.from('reminders_sent').insert({ key: `${e.id}|${d.date}|${d.time || ''}` });
+    if (!d.date || d.remind === 'none') continue;
+    const before = Number(d.remind ?? (d.time ? 60 : 0)) || 0;
+    const start = `${d.date} ${d.time || '08:00'}`;
+    const end = d.time ? shift(start, before ? 0 : 10) : `${d.date} 23:59`;
+    if (!(shift(start, -before) <= now && now < end)) continue;
+    const { error } = await db.from('reminders_sent').insert({ key: `${e.id}|${d.date}|${d.time || ''}|${before}` });
     if (error) continue; // already reminded
+    const day = niceDay(d.date), when = day[0].toUpperCase() + day.slice(1) + (d.time ? ` at ${d.time}` : '');
     const to = d.who && live.some(p => p.id === d.who) ? [d.who] : live.map(p => p.id);
-    await send(to, { title: cut(d.title || 'Event', 100), body: d.time ? `Starts at ${d.time}` : 'Today', url: '#events', tag: e.id }, 3600);
+    await send(to, { title: cut(d.title || 'Event', 100), body: when, url: '#events', tag: e.id }, 3600);
   }
   await db.from('reminders_sent').delete().lt('at', new Date(Date.now() - 30 * 86400e3).toISOString());
 }
