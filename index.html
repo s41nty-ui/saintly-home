@@ -150,7 +150,7 @@ async function start(){
  if(!session){mode='signin';render();return}
  myEmail=(session.user.email||'').toLowerCase();
  if(C&&C.email===myEmail&&C.S&&C.S.people.length){S=C.S;synced=C.synced||{};isAdmin=!!C.isAdmin;adminName=C.adminName||'';mode='app';render()}
- C=null;await pull();listen();
+ C=null;await pull();listen();checkPush();
 }
 // The first person to sign in sets up the family, bringing this phone's existing lists with them.
 async function setupFamily(name){
@@ -164,6 +164,18 @@ async function setupFamily(name){
  save();listen();toast("You're set up. Now add everyone's email in the family list.");
 }
 const save=()=>{cacheSave();render();push()};
+// ---- Notifications. Each phone turns them on for itself; Supabase sends them (see supabase-notify.ts).
+const PK='saintly-push-asked',canPush=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const asked=()=>{try{return!!localStorage.getItem(PK)}catch{return true}},markAsked=()=>{try{localStorage.setItem(PK,'1')}catch{}};
+let pushOn=false,pushKnown=false;
+async function checkPush(){if(!canPush()||mode!=='app')return;try{const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription();
+ pushOn=!!s&&Notification.permission==='granted';if(pushOn)sb.rpc('save_push',{p_sub:s.toJSON()}).then(()=>{},()=>{});pushKnown=true;render()}catch{}}
+async function pushDrop(){try{const r=await navigator.serviceWorker.getRegistration(),s=r&&await r.pushManager.getSubscription();if(s){await sb.rpc('drop_push',{p_endpoint:s.endpoint});await s.unsubscribe()}}catch{}pushOn=false}
+const askCard=()=>pushKnown&&!pushOn&&canPush()&&Notification.permission!=='denied'&&!asked()?`<div style="background:var(--sheet);border-radius:14px;padding:16px 18px;margin-bottom:24px;box-shadow:0 1px 3px rgba(36,64,47,.1),0 8px 24px rgba(36,64,47,.08)"><p style="font-weight:600">Get notifications on this phone?</p><p class="meta" style="margin:2px 0 12px">For new messages, to-dos given to you, and events coming up.</p><div class="flex flex-wrap gap-2"><button class="btn" data-a="notifyon">Turn on</button><button class="btn quiet" data-a="notlater">Not now</button></div></div>`:'';
+const notifRow=()=>canPush()
+ ?`<div class="flex items-center justify-between gap-2" style="margin-top:22px"><span>Notifications on this phone: <b>${pushOn?'On':'Off'}</b></span><button class="btn quiet" data-a="${pushOn?'notifyoff':'notifyon'}">${pushOn?'Turn off':'Turn on'}</button></div>`
+ :`<p class="meta" style="margin-top:22px">${/iPhone|iPad/.test(navigator.userAgent)?'To get notifications on an iPhone, add this app to your Home Screen (tap Share, then Add to Home Screen) and open it from there.':"Notifications can't be shown in this browser."}</p>`;
 const live=()=>S.people.filter(p=>!p.gone);
 const person=id=>S.people.find(p=>p.id===id)||{name:'Anyone',colour:'#55655a'};
 const dot=id=>`<span class="dot" style="background:${esc(person(id).colour)}"></span>`;
@@ -223,14 +235,14 @@ function render(){
  $('#tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-a="tab" data-id="${k}" ${k===tab()?'aria-current="page"':''}>${v}</button>`).join('');
  // Keep anything half-typed when the lists refresh from the family.
  const keep={},v=$('#view'),foc=v.contains(document.activeElement)&&document.activeElement.name;v.querySelectorAll('input[name],textarea[name]').forEach(x=>{if(x.value)keep[x.name]=x.value});
- v.innerHTML=VIEWS[tab()]();
+ v.innerHTML=askCard()+VIEWS[tab()]();
  for(const n in keep){const x=v.querySelector(`[name="${n}"]`);if(x&&!x.value)x.value=keep[n]}if(foc){const x=v.querySelector(`[name="${foc}"]`);if(x)x.focus()}
 }
 const opts=(v,any)=>`<option value="">${any}</option>`+live().map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.name)}</option>`).join('');
 const foot=(id,del)=>`<div class="flex items-center gap-2" style="margin-top:20px"><button class="btn">Save</button><button type="button" class="btn quiet" data-a="close">Cancel</button>${id?`<button type="button" class="btn danger" data-a="${del}" data-id="${id}">Delete</button>`:''}</div>`;
 function open(html){$('#dlg').innerHTML=html;if(!$('#dlg').open)$('#dlg').showModal()}
 function family(){
- const out=`<p class="meta" style="margin-top:22px">Signed in as ${esc(myEmail)}</p><button class="btn quiet" style="margin-top:8px" data-a="signout">Sign out on this phone</button>`;
+ const out=`${notifRow()}<p class="meta" style="margin-top:22px">Signed in as ${esc(myEmail)}</p><button class="btn quiet" style="margin-top:8px" data-a="signout">Sign out on this phone</button>`;
  if(!isAdmin)return open(`<h2>Family</h2><div style="margin-top:10px">${live().map(p=>`<div class="row">${dot(p.id)}<span class="body">${esc(p.name)}${p.id===S.me?' (you)':''}</span></div>`).join('')}</div><p class="meta" style="margin-top:12px">${adminName?esc(adminName)+' looks':'One person looks'} after the family list.</p>${out}<div style="margin-top:18px"><button class="btn" data-a="close">Close</button></div>`);
  open(`<h2>Family</h2><p class="meta" style="margin-top:6px">Only people with an email here can sign in.</p><form data-f="people">${live().map(p=>`<div style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="flex items-center gap-2"><input type="color" name="c_${p.id}" value="${esc(p.colour)}" aria-label="Colour for ${esc(p.name)}"><input name="n_${p.id}" value="${esc(p.name)}" maxlength="20" required aria-label="Name">${p.id!==S.me?`<button type="button" class="btn danger" data-a="delperson" data-id="${p.id}">Remove</button>`:''}</div><input name="e_${p.id}" type="email" value="${esc(p.email||'')}" placeholder="Email address" aria-label="Email for ${esc(p.name)}" style="margin-top:8px" ${p.id===S.me?'readonly':''}></div>`).join('')}<label class="field" style="margin-top:16px">Add someone<input name="new" maxlength="20" placeholder="Name"></label><input name="newemail" type="email" placeholder="Their email address" aria-label="New person's email">${foot()}</form><button class="btn danger" style="margin-top:14px" data-a="wipe">Clear to-dos, shopping, events and messages</button>${out}`)}
 function reopen(id){const l=S.log.find(x=>x.id===id);if(!l)return;S.log=S.log.filter(x=>x!==l);const c=S.chores.find(x=>x.id===l.chore);
@@ -253,8 +265,17 @@ const A={family,
  delevent(id){const e=S.events.find(x=>x.id===id);S.events=S.events.filter(x=>x.id!==id);$('#dlg').close();save();toast('Event deleted',()=>S.events.push(e))},
  delmsg(id){const m=S.messages.find(x=>x.id===id);S.messages=S.messages.filter(x=>x.id!==id);save();toast('Message deleted',()=>S.messages.push(m))},
  delperson(id){if(!isAdmin||id===S.me||!confirm(`Remove ${person(id).name}? They won't be able to sign in, and their to-dos will change to Anyone.`))return;const p=person(id);p.gone=true;p.email=null;[...S.chores,...S.events].forEach(x=>{if(x.who===id)x.who=''});save();family()},
- async signout(){if(mode==='app'&&!confirm('Sign out on this phone? You can sign back in with your email.'))return;await sb.auth.signOut({scope:'local'}).catch(()=>{});try{localStorage.removeItem(CK)}catch{}
+ async signout(){if(mode==='app'&&!confirm('Sign out on this phone? You can sign back in with your email.'))return;await pushDrop();pushKnown=false;await sb.auth.signOut({scope:'local'}).catch(()=>{});try{localStorage.removeItem(CK)}catch{}
   S=empty();synced={};isAdmin=false;adminName='';myEmail='';authStep={};mode='signin';if($('#dlg').open)$('#dlg').close();render()},
+ async notifyon(){if(!canPush())return;const perm=await Notification.requestPermission();
+  if(perm!=='granted'){markAsked();render();return toast("Notifications are blocked. Allow them for Saintly Home in your phone's settings, then try again.")}
+  try{const{data:key,error}=await sb.rpc('push_key');if(error)throw 0;if(!key)return toast("Notifications aren't quite ready yet. Try again in a few minutes.");
+   const r=await navigator.serviceWorker.ready,s=await r.pushManager.getSubscription()||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});
+   const res=await sb.rpc('save_push',{p_sub:s.toJSON()});if(res.error||!res.data)throw 0;markAsked();pushOn=true;toast('Notifications are on for this phone.')}
+  catch{toast("Couldn't turn on notifications. Check you're online and try again.")}
+  render();if($('#dlg').open)family()},
+ async notifyoff(){await pushDrop();toast('Notifications are off for this phone.');render();if($('#dlg').open)family()},
+ notlater(){markAsked();render()},
  retry(){mode='loading';render();start()},restart(){authStep={};render()},
  wipe(){if(!confirm('Clear everything except the people? This cannot be undone.'))return;S.chores=[];S.log=[];S.shop=[];S.events=[];S.messages=[];$('#dlg').close();save()}
 };
@@ -294,7 +315,9 @@ addEventListener('online',catchUp);setInterval(catchUp,30000);
 // A home-screen app can stay open overnight, so refresh when the date has changed.
 let shown=now();
 document.addEventListener('visibilitychange',()=>{catchUp();if(!document.hidden&&shown!==now()&&!$('#dlg').open){shown=now();sel=now();month=date(now());month.setDate(1);render()}});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});
+ // Tapping a notification opens the right tab.
+ navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.go&&TABS[e.data.go.slice(1)])location.hash=e.data.go})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script>
 </body>
