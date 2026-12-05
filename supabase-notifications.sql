@@ -33,6 +33,9 @@ create table public.reminders_sent (
 alter table public.reminders_sent enable row level security;
 
 revoke all on public.push_config, public.push_subs, public.reminders_sent from anon, authenticated;
+-- The notify function reads and writes these with the service role.
+grant select, insert, update, delete on public.push_config, public.push_subs, public.reminders_sent to service_role;
+grant select on public.members, public.items to service_role;
 
 -- The app asks for the public notification key before turning notifications on.
 create function public.push_key() returns text language sql stable security definer set search_path = public as $$
@@ -62,7 +65,8 @@ create function public.call_notify(body jsonb) returns void language sql securit
   select null from (select net.http_post(
     url     := 'https://avanmoxzhsfpubgqtjpw.supabase.co/functions/v1/notify',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', (select secret from push_config)),
-    body    := body
+    body    := body,
+    timeout_milliseconds := 20000
   )) x
 $$;
 revoke execute on function public.call_notify(jsonb) from public, anon, authenticated;
