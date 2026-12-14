@@ -145,13 +145,19 @@ function pull(){if(!pulling)pulling=(async()=>{
 let chan;
 function listen(){if(chan)return;let t;const soon=()=>{clearTimeout(t);t=setTimeout(pull,300)};
  chan=sb.channel('family').on('postgres_changes',{event:'*',schema:'public',table:'items'},soon).on('postgres_changes',{event:'*',schema:'public',table:'members'},soon).subscribe()}
-async function start(){
- const{data:{session}}=await sb.auth.getSession();
- if(!session){mode='signin';render();return}
+// Who signed in on this phone last, read straight from the saved sign-in, without going online.
+function savedEmail(){try{const a=JSON.parse(localStorage.getItem('saintly-auth'));return(((a&&(a.user||(a.currentSession||{}).user))||{}).email||'').toLowerCase()}catch{return''}}
+// Show what's saved on this phone straight away, so the app works with no signal; then check in with the family space.
+let started=false,starting=null;
+function start(){if(!starting)starting=(async()=>{
+ const was=savedEmail();
+ if(C&&was&&C.email===was&&C.S&&C.S.people.length){myEmail=was;S=C.S;synced=C.synced||{};isAdmin=!!C.isAdmin;adminName=C.adminName||'';mode='app';render();if(!navigator.onLine)toast("You're offline. Showing what's saved on this phone.")}
+ C=null;
+ const{data:{session},error}=await sb.auth.getSession();
+ if(!session){if(mode==='app'&&(error||!navigator.onLine))return;mode='signin';render();return}
  myEmail=(session.user.email||'').toLowerCase();
- if(C&&C.email===myEmail&&C.S&&C.S.people.length){S=C.S;synced=C.synced||{};isAdmin=!!C.isAdmin;adminName=C.adminName||'';mode='app';render()}
- C=null;await pull();listen();checkPush();
-}
+ await pull();if(mode!=='app'&&mode!=='loading')return;listen();checkPush();started=mode==='app';
+})().finally(()=>starting=null);return starting}
 // The first person to sign in sets up the family, bringing this phone's existing lists with them.
 async function setupFamily(name){
  const o=OLD&&OLD.people?OLD:null,oldMe=o&&o.people.find(p=>p.id===o.me);
@@ -313,9 +319,10 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  if(G[key]){const b=f.querySelector('.btn');if(b.disabled)return;b.disabled=true;b.style.opacity=.6;try{await G[key](d)}finally{b.disabled=false;b.style.opacity=''}return}
  const problem=F[key](d,f.dataset.id);if(typeof problem==='string')return toast(problem);
  f.reset();if($('#dlg').open)$('#dlg').close();save();if(key==='shop')$('[data-f=shop] input').focus()});
-addEventListener('hashchange',render);render();start().catch(()=>{mode='error';render()});
+addEventListener('hashchange',render);render();start().catch(()=>{if(mode!=='app'){mode='error';render()}});
 // Catch up whenever the app comes back on screen or back online, and every half minute while it's open.
-const catchUp=()=>{if(mode==='app'&&!document.hidden)push().then(pull)};
+// If it was opened offline, finish signing in first.
+const catchUp=()=>{if(mode!=='app'||document.hidden||!navigator.onLine)return;if(!started)start().catch(()=>{});else push().then(pull)};
 addEventListener('online',catchUp);setInterval(catchUp,30000);
 // A home-screen app can stay open overnight, so refresh when the date has changed.
 let shown=now();
