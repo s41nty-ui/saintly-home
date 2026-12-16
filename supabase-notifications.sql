@@ -1,4 +1,4 @@
--- The Saintly Home: notifications (new messages, to-dos given to someone, event reminders).
+-- The Saintly Home: notifications (new messages, to-dos given to someone, new events, event reminders).
 -- Paste all of this into Supabase > SQL Editor and click Run. Run it once, after supabase-setup.sql.
 -- Then create the Edge Function "notify" from supabase-notify.ts.
 
@@ -71,11 +71,11 @@ create function public.call_notify(body jsonb) returns void language sql securit
 $$;
 revoke execute on function public.call_notify(jsonb) from public, anon, authenticated;
 
--- When a message is posted, or a to-do is given to someone, ask the notify function to tell them.
+-- When a message is posted, an event is added, or a to-do is given to someone, ask the notify function to tell them.
 create function public.notify_item() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.deleted then return new; end if;
-  if (new.kind = 'messages' and tg_op = 'INSERT')
+  if (new.kind in ('messages', 'events') and tg_op = 'INSERT')
      or (new.kind = 'chores'
          and coalesce(new.data->>'who', '') <> ''
          and coalesce(new.data->>'done', 'false') <> 'true'

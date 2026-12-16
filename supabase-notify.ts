@@ -1,5 +1,5 @@
 // The Saintly Home: Supabase Edge Function "notify".
-// Sends notifications for new messages, to-dos given to someone, and events coming up.
+// Sends notifications for new messages, to-dos given to someone, new events, and events coming up.
 // Paste this into Supabase > Edge Functions > Deploy a new function > Via Editor, name it notify,
 // and turn OFF "Verify JWT" (the database proves who it is with its own key instead).
 import webpush from 'npm:web-push@3.6.7';
@@ -60,6 +60,14 @@ async function item(b: { kind: string; id: string; data: Record<string, string>;
     if (!who || who === by?.id || !live.some(p => p.id === who)) return;
     await send([who],
       { title: 'New to-do for you', body: `${cut(b.data.title || '', 100)}, due ${niceDay(b.data.due)}${by ? ` (from ${by.name})` : ''}`, url: '#chores', tag: b.id }, 86400);
+  } else if (b.kind === 'events') {
+    // A new event on the calendar: tell the person it's for, or everyone if it's for the whole family
+    // (never whoever added it).
+    const d = b.data, day = d.date ? niceDay(d.date) : '';
+    const when = day ? day[0].toUpperCase() + day.slice(1) + (d.time ? ` at ${d.time}` : '') : '';
+    const forOne = d.who && live.some(p => p.id === d.who);
+    await send((forOne ? live.filter(p => p.id === d.who) : live).filter(p => p.id !== by?.id).map(p => p.id),
+      { title: `${by ? by.name : 'Someone'} added an event`, body: cut(d.title || 'Event', 100) + (when ? `, ${when}` : ''), url: '#events', tag: `new-${b.id}` }, 86400);
   }
 }
 
