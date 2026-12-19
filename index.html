@@ -56,6 +56,11 @@ main{padding-top:24px;padding-bottom:130px}
 .seg{display:inline-flex;background:var(--wash);border-radius:10px;padding:3px;margin-bottom:8px}
 .seg button{min-height:40px;padding:0 16px;border-radius:8px;font-weight:600;color:var(--soft)}
 .seg button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.sugs{display:flex;flex-wrap:wrap;gap:8px}.sugs:not(:empty){margin-top:10px}
+.sug{display:inline-flex;max-width:100%;background:var(--wash);border-radius:10px}
+.sug button{min-height:44px;font-weight:600;border-radius:10px}
+.sug button:first-child{padding:4px 2px 4px 14px;min-width:0;line-height:1.3;text-align:left;overflow-wrap:anywhere}
+.sug button:last-child{width:40px;flex:none;font-size:20px;line-height:1;color:var(--soft)}
 .empty{padding:28px 0;color:var(--soft)}
 .field{display:block;margin-bottom:14px;font-weight:600;font-size:15px}
 body input:not([type=color]),body select,body textarea{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid #8c9c8f;border-radius:10px;background:#fff;font-size:16px;font-weight:500}
@@ -113,7 +118,21 @@ let C=null;try{C=JSON.parse(localStorage.getItem(CK))}catch{}
 const CATS=['General','Dairy','Frozen','Drinks','Fruit & Vegetables','Meat','Bakery','Treats','Toiletries'],catOf=s=>CATS.includes(s.cat)?s.cat:'General',catOpts=v=>CATS.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('');
 let shopSort=localStorage.getItem('saintly-shop-sort')==='cat'?'cat':'az';
 let evShown=5,mine=false,sel=now(),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),undoFn,timer;
-const cacheSave=()=>{try{localStorage.setItem(CK,JSON.stringify({S,synced,email:myEmail,isAdmin,adminName}))}catch{}};
+// Everything the family has put on the shopping list before, by entry, so it can be suggested while typing.
+const HK='saintly-shop-past';let past={};try{past=JSON.parse(localStorage.getItem(HK))||{}}catch{}
+const learn=()=>{S.shop.forEach(x=>past[x.id]={...x});try{localStorage.setItem(HK,JSON.stringify(past))}catch{}};
+async function loadPast(){const{data,error}=await sb.from('items').select('id,data').eq('kind','shop').order('created_at',{ascending:false}).limit(1000);
+ if(error||!data)return;past={};data.forEach(r=>past[r.id]=r.data);learn();suggest()}
+const sk=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
+// Past items with a word starting with what's typed, most often bought first. Removing one ("forget") hides everything up to that entry.
+function matches(q){
+ const on=new Set(S.shop.filter(x=>!x.done).map(x=>sk(x.title))),m=new Map();
+ for(const id of Object.keys(past).sort().reverse()){const x=past[id],k=sk(x.title),g=m.get(k)||{k,id,title:x.title,cat:catOf(x),n:0,stop:false};
+  if(x.forget)g.stop=true;if(!g.stop)g.n++;m.set(k,g)}
+ return[...m.values()].filter(g=>g.n&&!on.has(g.k)&&(' '+g.k).includes(' '+q)).sort((a,b)=>b.n-a.n||a.k.localeCompare(b.k)).slice(0,5)}
+function suggest(){const box=$('#sugs');if(!box)return;const q=sk($('[data-f=shop] input').value);
+ box.innerHTML=q?matches(q).map(g=>`<span class="sug"><button type="button" data-a="sug" data-id="${esc(g.id)}" aria-label="Add ${esc(g.title)}">${esc(g.title)}</button><button type="button" data-a="forget" data-id="${esc(g.id)}" aria-label="Stop suggesting ${esc(g.title)}">×</button></span>`).join(''):''}
+const cacheSave=()=>{learn();try{localStorage.setItem(CK,JSON.stringify({S,synced,email:myEmail,isAdmin,adminName}))}catch{}};
 const pj=p=>JSON.stringify({id:p.id,name:p.name,colour:p.colour,email:p.email||null,gone:!!p.gone});
 function snapshot(){const m={};S.people.forEach(p=>m['p:'+p.id]=pj(p));KINDS.forEach(k=>S[k].forEach(x=>m['i:'+x.id]=JSON.stringify([k,x])));return m}
 function rebuild(R){const me=S.me;S=empty();S.me=me;for(const[k,v]of Object.entries(R)){if(k[0]==='p')S.people.push(JSON.parse(v));else{const[kind,x]=JSON.parse(v);S[kind].push(x)}}}
@@ -158,7 +177,7 @@ function start(){if(!starting)starting=(async()=>{
  const{data:{session},error}=await sb.auth.getSession();
  if(!session){if(mode==='app'&&(error||!navigator.onLine))return;mode='signin';render();return}
  myEmail=(session.user.email||'').toLowerCase();
- await pull();if(mode!=='app'&&mode!=='loading')return;listen();checkPush();started=mode==='app';
+ await pull();if(mode!=='app'&&mode!=='loading')return;loadPast().catch(()=>{});listen();checkPush();started=mode==='app';
 })().finally(()=>starting=null);return starting}
 // The first person to sign in sets up the family, bringing this phone's existing lists with them.
 async function setupFamily(name){
@@ -205,7 +224,7 @@ chores(){
 shopping(){
  const byCat=shopSort==='cat',l=[...S.shop].sort((a,b)=>(byCat?CATS.indexOf(catOf(a))-CATS.indexOf(catOf(b)):0)||!!a.done-!!b.done||a.title.localeCompare(b.title,'en-GB',{sensitivity:'base'}));
  const item=s=>`<div class="row"><button class="tick ${s.done?'on':''}" data-a="buy" data-id="${s.id}" aria-pressed="${!!s.done}" aria-label="${esc(s.title)} bought"><i>✓</i></button><button class="body ${s.done?'struck':''}" data-a="shopitem" data-id="${s.id}" aria-label="Edit ${esc(s.title)}"><b>${esc(s.title)}</b><span class="meta">${byCat?'':esc(catOf(s))+' · '}Added by ${esc(person(s.who).name)}</span></button></div>`;
- return head('Shopping')+`<form data-f="shop"><input name="title" aria-label="Item to buy" placeholder="What do we need?" maxlength="120" required autocomplete="off"><div class="flex gap-2" style="margin-top:8px"><select name="cat" aria-label="Category" style="flex:1">${catOpts('General')}</select><button class="btn">Add</button></div></form>`+
+ return head('Shopping')+`<form data-f="shop"><input name="title" aria-label="Item to buy" placeholder="What do we need?" maxlength="120" required autocomplete="off"><div class="flex gap-2" style="margin-top:8px"><select name="cat" aria-label="Category" style="flex:1">${catOpts('General')}</select><button class="btn">Add</button></div><div id="sugs" class="sugs" role="group" aria-label="Bought before"></div></form>`+
  (l.length?`<div class="seg" style="margin-top:16px"><button data-a="sortaz" aria-pressed="${!byCat}">A–Z</button><button data-a="sortcat" aria-pressed="${byCat}">By category</button></div>`:'')+`<div style="margin-top:4px">`+
  (byCat?CATS.map(c=>{const g=l.filter(s=>catOf(s)===c);return g.length?`<h3 style="margin-top:22px">${esc(c)}</h3>`+g.map(item).join(''):''}).join(''):l.map(item).join(''))+
  (l.length?'':'<p class="empty">The list is empty. Add the first thing you need.</p>')+`</div>`+
@@ -251,6 +270,7 @@ function render(){
  const keep={},v=$('#view'),foc=v.contains(document.activeElement)&&document.activeElement.name;v.querySelectorAll('input[name],textarea[name]').forEach(x=>{if(x.value)keep[x.name]=x.value});
  v.innerHTML=askCard()+VIEWS[tab()]();
  for(const n in keep){const x=v.querySelector(`[name="${n}"]`);if(x&&!x.value)x.value=keep[n]}if(foc){const x=v.querySelector(`[name="${foc}"]`);if(x)x.focus()}
+ suggest();
 }
 const opts=(v,any)=>`<option value="">${any}</option>`+live().map(p=>`<option value="${p.id}" ${p.id===v?'selected':''}>${esc(p.name)}</option>`).join('');
 const foot=(id,del)=>`<div class="flex items-center gap-2" style="margin-top:20px"><button class="btn">Save</button><button type="button" class="btn quiet" data-a="close">Cancel</button>${id?`<button type="button" class="btn danger" data-a="${del}" data-id="${id}">Delete</button>`:''}</div>`;
@@ -271,6 +291,12 @@ const A={family,
   save();toast(`${c.title} marked done`,()=>reopen(l.id))},
  unfinish(id){const t=S.log.find(l=>l.id===id).title;reopen(id);save();toast(`${t} marked not done`)},
  delchore(id){const c=S.chores.find(x=>x.id===id);S.chores=S.chores.filter(x=>x.id!==id);$('#dlg').close();save();toast('To-do deleted',()=>S.chores.push(c))},
+ sug(id){const x=past[id],cat=catOf(x),problem=F.shop({title:x.title,cat});if(problem)return toast(problem);const n=S.shop[S.shop.length-1];
+  const i=$('[data-f=shop] input');i.value='';save();$('[data-f=shop] input').focus();toast(`${x.title} added to ${cat}`,()=>{S.shop=S.shop.filter(s=>s.id!==n.id);delete past[n.id]})},
+ async forget(id){const set=async on=>{const s=S.shop.find(x=>x.id===id),x=s||past[id];if(!x)return;if(on)x.forget=true;else delete x.forget;
+   if(s)return save();learn();suggest();
+   const{error}=await sb.from('items').update({data:x}).eq('id',id);if(error){if(on)delete x.forget;else x.forget=true;learn();suggest();toast("Couldn't change that. Check you're online and try again.")}};
+  const t=past[id].title;toast(`${t} won't be suggested again`,()=>set(false));await set(true)},
  buy(id){const s=S.shop.find(x=>x.id===id);s.done=!s.done;save()},
  sortaz(){shopSort='az';localStorage.setItem('saintly-shop-sort','az');render()},sortcat(){shopSort='cat';localStorage.setItem('saintly-shop-sort','cat');render()},
  shopitem(id){const s=S.shop.find(x=>x.id===id);if(!s)return;
@@ -285,7 +311,7 @@ const A={family,
  delevent(id){const e=S.events.find(x=>x.id===id);S.events=S.events.filter(x=>x.id!==id);$('#dlg').close();save();toast('Event deleted',()=>S.events.push(e))},
  delmsg(id){const m=S.messages.find(x=>x.id===id);S.messages=S.messages.filter(x=>x.id!==id);save();toast('Message deleted',()=>S.messages.push(m))},
  delperson(id){if(!isAdmin||id===S.me||!confirm(`Remove ${person(id).name}? They won't be able to sign in, and their to-dos will change to Anyone.`))return;const p=person(id);p.gone=true;p.email=null;[...S.chores,...S.events].forEach(x=>{if(x.who===id)x.who=''});save();family()},
- async signout(){if(mode==='app'&&!confirm('Sign out on this phone? You can sign back in with your email.'))return;await pushDrop();pushKnown=false;await sb.auth.signOut({scope:'local'}).catch(()=>{});try{localStorage.removeItem(CK)}catch{}
+ async signout(){if(mode==='app'&&!confirm('Sign out on this phone? You can sign back in with your email.'))return;await pushDrop();pushKnown=false;await sb.auth.signOut({scope:'local'}).catch(()=>{});try{localStorage.removeItem(CK);localStorage.removeItem(HK)}catch{}past={};
   S=empty();synced={};isAdmin=false;adminName='';myEmail='';authStep={};mode='signin';if($('#dlg').open)$('#dlg').close();render()},
  async notifyon(){if(!canPush())return;const perm=await Notification.requestPermission();
   if(perm!=='granted'){markAsked();render();return toast("Notifications are blocked. Allow them for Saintly Home in your phone's settings, then try again.")}
@@ -300,7 +326,7 @@ const A={family,
  wipe(){if(!confirm('Clear everything except the people? This cannot be undone.'))return;S.chores=[];S.log=[];S.shop=[];S.events=[];S.messages=[];$('#dlg').close();save()}
 };
 const F={
- shop(d){const k=s=>s.toLowerCase().replace(/\s+/g,' ');if(S.shop.some(x=>!x.done&&k(x.title)===k(d.title)))return"Silly Dinks - it's already on the list";S.shop.push({id:uid(),title:d.title,cat:catOf(d),who:S.me})},
+ shop(d){if(S.shop.some(x=>!x.done&&sk(x.title)===sk(d.title)))return"Silly Dinks - it's already on the list";S.shop.push({id:uid(),title:d.title,cat:catOf(d),who:S.me})},
  shopitem(d,id){const s=S.shop.find(x=>x.id===id);if(s){s.title=d.title;s.cat=catOf(d)}},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
  chore(d,id){const c=S.chores.find(x=>x.id===id);if(c){if(c.due!==d.due)delete c.day;Object.assign(c,d)}else S.chores.push({id:uid(),...d})},
  event(d,id){const e=S.events.find(x=>x.id===id);e?Object.assign(e,d):S.events.push({id:uid(),...d});sel=d.date;month=date(d.date);month.setDate(1)},
@@ -323,6 +349,9 @@ const G={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.id)});
 $('#me').onclick=family;
+document.addEventListener('input',e=>{if(e.target.closest('[data-f=shop]'))suggest()});
+// Keep the keyboard open when a suggestion is tapped.
+document.addEventListener('mousedown',e=>{if(e.target.closest('.sug'))e.preventDefault()});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));for(const k in d)d[k]=d[k].trim();
  if(('title'in d&&!d.title)||('text'in d&&!d.text))return;
  const key=f.dataset.f;
