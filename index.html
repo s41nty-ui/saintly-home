@@ -185,7 +185,7 @@ const notifRow=()=>canPush()
  ?`<div class="flex items-center justify-between gap-2" style="margin-top:22px"><span>Notifications on this phone: <b>${pushOn?'On':'Off'}</b></span><button class="btn quiet" data-a="${pushOn?'notifyoff':'notifyon'}">${pushOn?'Turn off':'Turn on'}</button></div>`
  :`<p class="meta" style="margin-top:22px">${/iPhone|iPad/.test(navigator.userAgent)?'To get notifications on an iPhone, add this app to your Home Screen (tap Share, then Add to Home Screen) and open it from there.':"Notifications can't be shown in this browser."}</p>`;
 const live=()=>S.people.filter(p=>!p.gone);
-const person=id=>S.people.find(p=>p.id===id)||{name:'Anyone',colour:'#55655a'};
+const person=id=>S.people.find(p=>p.id===id)||{name:id==='alexa'?'Alexa':'Anyone',colour:'#55655a'};
 const dot=id=>`<span class="dot" style="background:${esc(person(id).colour)}"></span>`;
 const weekStart=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return+d};
 function toast(text,fn){undoFn=fn;clearTimeout(timer);$('#toast').innerHTML=`<span>${esc(text)}</span>${fn?'<button data-a="undo">Undo</button>':''}`;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,6000)}

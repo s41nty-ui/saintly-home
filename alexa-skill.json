@@ -1,0 +1,484 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "saintly home",
+      "intents": [
+        {
+          "name": "AddItemIntent",
+          "slots": [
+            {
+              "name": "Item",
+              "type": "SHOPPING_ITEM"
+            }
+          ],
+          "samples": [
+            "{Item}",
+            "add {Item}",
+            "add some {Item}",
+            "add {Item} to the list",
+            "add {Item} to the shopping list",
+            "add {Item} to the shopping",
+            "put {Item} on the list",
+            "put {Item} on the shopping list",
+            "we need {Item}",
+            "we need some {Item}",
+            "we're out of {Item}",
+            "we have run out of {Item}",
+            "buy {Item}",
+            "get {Item}",
+            "get some {Item}"
+          ]
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": [
+            "that's it",
+            "that's all",
+            "nothing",
+            "nothing else",
+            "no thanks",
+            "that's everything",
+            "done"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "SHOPPING_ITEM",
+          "values": [
+            {
+              "name": {
+                "value": "milk"
+              }
+            },
+            {
+              "name": {
+                "value": "semi skimmed milk"
+              }
+            },
+            {
+              "name": {
+                "value": "bread"
+              }
+            },
+            {
+              "name": {
+                "value": "eggs"
+              }
+            },
+            {
+              "name": {
+                "value": "butter"
+              }
+            },
+            {
+              "name": {
+                "value": "cheese"
+              }
+            },
+            {
+              "name": {
+                "value": "cheddar cheese"
+              }
+            },
+            {
+              "name": {
+                "value": "yoghurt"
+              }
+            },
+            {
+              "name": {
+                "value": "cream"
+              }
+            },
+            {
+              "name": {
+                "value": "bananas"
+              }
+            },
+            {
+              "name": {
+                "value": "apples"
+              }
+            },
+            {
+              "name": {
+                "value": "oranges"
+              }
+            },
+            {
+              "name": {
+                "value": "grapes"
+              }
+            },
+            {
+              "name": {
+                "value": "strawberries"
+              }
+            },
+            {
+              "name": {
+                "value": "potatoes"
+              }
+            },
+            {
+              "name": {
+                "value": "carrots"
+              }
+            },
+            {
+              "name": {
+                "value": "onions"
+              }
+            },
+            {
+              "name": {
+                "value": "tomatoes"
+              }
+            },
+            {
+              "name": {
+                "value": "lettuce"
+              }
+            },
+            {
+              "name": {
+                "value": "cucumber"
+              }
+            },
+            {
+              "name": {
+                "value": "peppers"
+              }
+            },
+            {
+              "name": {
+                "value": "mushrooms"
+              }
+            },
+            {
+              "name": {
+                "value": "broccoli"
+              }
+            },
+            {
+              "name": {
+                "value": "chicken"
+              }
+            },
+            {
+              "name": {
+                "value": "chicken breasts"
+              }
+            },
+            {
+              "name": {
+                "value": "mince"
+              }
+            },
+            {
+              "name": {
+                "value": "beef mince"
+              }
+            },
+            {
+              "name": {
+                "value": "bacon"
+              }
+            },
+            {
+              "name": {
+                "value": "sausages"
+              }
+            },
+            {
+              "name": {
+                "value": "ham"
+              }
+            },
+            {
+              "name": {
+                "value": "pork chops"
+              }
+            },
+            {
+              "name": {
+                "value": "steak"
+              }
+            },
+            {
+              "name": {
+                "value": "fish fingers"
+              }
+            },
+            {
+              "name": {
+                "value": "frozen peas"
+              }
+            },
+            {
+              "name": {
+                "value": "oven chips"
+              }
+            },
+            {
+              "name": {
+                "value": "ice cream"
+              }
+            },
+            {
+              "name": {
+                "value": "frozen pizza"
+              }
+            },
+            {
+              "name": {
+                "value": "orange juice"
+              }
+            },
+            {
+              "name": {
+                "value": "squash"
+              }
+            },
+            {
+              "name": {
+                "value": "coke"
+              }
+            },
+            {
+              "name": {
+                "value": "lemonade"
+              }
+            },
+            {
+              "name": {
+                "value": "beer"
+              }
+            },
+            {
+              "name": {
+                "value": "wine"
+              }
+            },
+            {
+              "name": {
+                "value": "tea bags"
+              }
+            },
+            {
+              "name": {
+                "value": "coffee"
+              }
+            },
+            {
+              "name": {
+                "value": "sparkling water"
+              }
+            },
+            {
+              "name": {
+                "value": "toilet roll"
+              }
+            },
+            {
+              "name": {
+                "value": "toothpaste"
+              }
+            },
+            {
+              "name": {
+                "value": "shampoo"
+              }
+            },
+            {
+              "name": {
+                "value": "shower gel"
+              }
+            },
+            {
+              "name": {
+                "value": "deodorant"
+              }
+            },
+            {
+              "name": {
+                "value": "soap"
+              }
+            },
+            {
+              "name": {
+                "value": "tissues"
+              }
+            },
+            {
+              "name": {
+                "value": "pasta"
+              }
+            },
+            {
+              "name": {
+                "value": "rice"
+              }
+            },
+            {
+              "name": {
+                "value": "baked beans"
+              }
+            },
+            {
+              "name": {
+                "value": "cereal"
+              }
+            },
+            {
+              "name": {
+                "value": "porridge oats"
+              }
+            },
+            {
+              "name": {
+                "value": "sugar"
+              }
+            },
+            {
+              "name": {
+                "value": "flour"
+              }
+            },
+            {
+              "name": {
+                "value": "salt"
+              }
+            },
+            {
+              "name": {
+                "value": "crisps"
+              }
+            },
+            {
+              "name": {
+                "value": "biscuits"
+              }
+            },
+            {
+              "name": {
+                "value": "chocolate"
+              }
+            },
+            {
+              "name": {
+                "value": "jam"
+              }
+            },
+            {
+              "name": {
+                "value": "peanut butter"
+              }
+            },
+            {
+              "name": {
+                "value": "washing up liquid"
+              }
+            },
+            {
+              "name": {
+                "value": "washing powder"
+              }
+            },
+            {
+              "name": {
+                "value": "bin bags"
+              }
+            },
+            {
+              "name": {
+                "value": "kitchen roll"
+              }
+            },
+            {
+              "name": {
+                "value": "cling film"
+              }
+            },
+            {
+              "name": {
+                "value": "tin foil"
+              }
+            },
+            {
+              "name": {
+                "value": "dishwasher tablets"
+              }
+            },
+            {
+              "name": {
+                "value": "bread rolls"
+              }
+            },
+            {
+              "name": {
+                "value": "crumpets"
+              }
+            },
+            {
+              "name": {
+                "value": "croissants"
+              }
+            },
+            {
+              "name": {
+                "value": "wraps"
+              }
+            },
+            {
+              "name": {
+                "value": "birthday cake"
+              }
+            },
+            {
+              "name": {
+                "value": "a loaf of bread"
+              }
+            },
+            {
+              "name": {
+                "value": "salt and vinegar crisps"
+              }
+            },
+            {
+              "name": {
+                "value": "cat food"
+              }
+            },
+            {
+              "name": {
+                "value": "dog food"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
