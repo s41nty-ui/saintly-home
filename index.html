@@ -110,7 +110,7 @@ if(OLD&&OLD.people&&OLD.theme!==2){const was=['#96295c','#2c6f9b','#a85a0c','#4d
 const empty=()=>({me:'',people:[],chores:[],log:[],shop:[],events:[],messages:[]});
 let S=empty(),synced={},mode='loading',isAdmin=false,adminName='',myEmail='',authStep={},offlineSaid=false;
 let C=null;try{C=JSON.parse(localStorage.getItem(CK))}catch{}
-const CATS=['General','Dairy','Frozen','Drinks','Fruit & Vegetables','Toiletries'],catOf=s=>CATS.includes(s.cat)?s.cat:'General',catOpts=v=>CATS.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('');
+const CATS=['General','Dairy','Frozen','Drinks','Fruit & Vegetables','Bakery','Toiletries'],catOf=s=>CATS.includes(s.cat)?s.cat:'General',catOpts=v=>CATS.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('');
 let shopSort=localStorage.getItem('saintly-shop-sort')==='cat'?'cat':'az';
 let evShown=5,mine=false,sel=now(),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),undoFn,timer;
 const cacheSave=()=>{try{localStorage.setItem(CK,JSON.stringify({S,synced,email:myEmail,isAdmin,adminName}))}catch{}};
