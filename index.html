@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#24402f">
 <title>The Saintly Home</title>
@@ -56,6 +56,7 @@ main{padding-top:24px;padding-bottom:130px}
 .seg{display:inline-flex;background:var(--wash);border-radius:10px;padding:3px;margin-bottom:8px}
 .seg button{min-height:40px;padding:0 16px;border-radius:8px;font-weight:600;color:var(--soft)}
 .seg button[aria-pressed=true]{background:#fff;color:var(--ink)}
+#view:has([data-f=shop]){min-height:calc(100vh + 40px)}
 .sugs{display:flex;flex-wrap:wrap;gap:8px}.sugs:not(:empty){margin-top:10px}
 .sug{display:inline-flex;max-width:100%;background:var(--wash);border-radius:10px}
 .sug button{min-height:44px;font-weight:600;border-radius:10px}
@@ -349,7 +350,10 @@ const G={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.id)});
 $('#me').onclick=family;
-document.addEventListener('input',e=>{if(e.target.closest('[data-f=shop]'))suggest()});
+document.addEventListener('input',e=>{if(e.target.closest('[data-f=shop]')){suggest();lift()}});
+// Slide the shopping box up under the tabs while typing, so the keyboard doesn't cover the suggestions.
+const lift=()=>{const i=$('[data-f=shop] input');if(!i||!i.value)return;const by=i.getBoundingClientRect().top-$('nav').offsetHeight-10;if(Math.abs(by)>4)scrollBy(0,by)};
+addEventListener('resize',()=>{if(document.activeElement===$('[data-f=shop] input'))lift()});
 // Keep the keyboard open when a suggestion is tapped.
 document.addEventListener('mousedown',e=>{if(e.target.closest('.sug'))e.preventDefault()});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));for(const k in d)d[k]=d[k].trim();
