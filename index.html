@@ -110,6 +110,8 @@ if(OLD&&OLD.people&&OLD.theme!==2){const was=['#96295c','#2c6f9b','#a85a0c','#4d
 const empty=()=>({me:'',people:[],chores:[],log:[],shop:[],events:[],messages:[]});
 let S=empty(),synced={},mode='loading',isAdmin=false,adminName='',myEmail='',authStep={},offlineSaid=false;
 let C=null;try{C=JSON.parse(localStorage.getItem(CK))}catch{}
+const CATS=['General','Dairy','Frozen','Drinks','Fruit & Vegetables','Toiletries'],catOf=s=>CATS.includes(s.cat)?s.cat:'General',catOpts=v=>CATS.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('');
+let shopSort=localStorage.getItem('saintly-shop-sort')==='cat'?'cat':'az';
 let evShown=5,mine=false,sel=now(),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),undoFn,timer;
 const cacheSave=()=>{try{localStorage.setItem(CK,JSON.stringify({S,synced,email:myEmail,isAdmin,adminName}))}catch{}};
 const pj=p=>JSON.stringify({id:p.id,name:p.name,colour:p.colour,email:p.email||null,gone:!!p.gone});
@@ -201,9 +203,12 @@ chores(){
  (list.map(c=>`<div class="row"><button class="tick" style="--c:${esc(person(c.who).colour)}" data-a="finish" data-id="${c.id}" aria-label="Mark ${esc(c.title)} done"><i>✓</i></button><button class="body" data-a="chore" data-id="${c.id}">${esc(c.title)}<span class="meta">${dot(c.who)}<span>${esc(person(c.who).name)}, <span class="${c.due<now()?'late':''}">${c.due<now()?'overdue since '+nice(c.due):nice(c.due).replace(/^T/,'t')}</span>${c.repeat?', '+c.repeat:''}</span></span></button></div>`).join('')||'<p class="empty">Nothing left to do. Add a to-do when something comes up.</p>')+
  (done.length?`<h3 style="margin-top:34px">Done this week</h3>`+done.map(l=>`<div class="row"><button class="tick on" data-a="unfinish" data-id="${l.id}" aria-pressed="true" aria-label="Mark ${esc(l.title)} not done"><i>✓</i></button><div class="body struck"><b>${esc(l.title)}</b><span class="meta">${dot(l.who)}Done by ${esc(person(l.who).name)}</span></div></div>`).join('')+'<button class="btn quiet" style="margin-top:20px" data-a="cleardone">Clear done to-dos</button>':'')},
 shopping(){
- const l=[...S.shop].sort((a,b)=>!!a.done-!!b.done);
- return head('Shopping')+`<form data-f="shop" class="flex gap-2"><input name="title" aria-label="Item to buy" placeholder="What do we need?" maxlength="120" required autocomplete="off"><button class="btn">Add</button></form><div style="margin-top:12px">`+
- (l.map(s=>`<div class="row"><button class="tick ${s.done?'on':''}" data-a="buy" data-id="${s.id}" aria-pressed="${!!s.done}" aria-label="${esc(s.title)} bought"><i>✓</i></button><div class="body ${s.done?'struck':''}"><b>${esc(s.title)}</b><span class="meta">Added by ${esc(person(s.who).name)}</span></div></div>`).join('')||'<p class="empty">The list is empty. Add the first thing you need.</p>')+`</div>`+
+ const byCat=shopSort==='cat',l=[...S.shop].sort((a,b)=>(byCat?CATS.indexOf(catOf(a))-CATS.indexOf(catOf(b)):0)||!!a.done-!!b.done||a.title.localeCompare(b.title,'en-GB',{sensitivity:'base'}));
+ const item=s=>`<div class="row"><button class="tick ${s.done?'on':''}" data-a="buy" data-id="${s.id}" aria-pressed="${!!s.done}" aria-label="${esc(s.title)} bought"><i>✓</i></button><button class="body ${s.done?'struck':''}" data-a="shopitem" data-id="${s.id}" aria-label="Edit ${esc(s.title)}"><b>${esc(s.title)}</b><span class="meta">${byCat?'':esc(catOf(s))+' · '}Added by ${esc(person(s.who).name)}</span></button></div>`;
+ return head('Shopping')+`<form data-f="shop"><input name="title" aria-label="Item to buy" placeholder="What do we need?" maxlength="120" required autocomplete="off"><div class="flex gap-2" style="margin-top:8px"><select name="cat" aria-label="Category" style="flex:1">${catOpts('General')}</select><button class="btn">Add</button></div></form>`+
+ (l.length?`<div class="seg" style="margin-top:16px"><button data-a="sortaz" aria-pressed="${!byCat}">A–Z</button><button data-a="sortcat" aria-pressed="${byCat}">By category</button></div>`:'')+`<div style="margin-top:4px">`+
+ (byCat?CATS.map(c=>{const g=l.filter(s=>catOf(s)===c);return g.length?`<h3 style="margin-top:22px">${esc(c)}</h3>`+g.map(item).join(''):''}).join(''):l.map(item).join(''))+
+ (l.length?'':'<p class="empty">The list is empty. Add the first thing you need.</p>')+`</div>`+
  (l.some(s=>s.done)?'<button class="btn quiet" style="margin-top:20px" data-a="clear">Clear bought items</button>':'')},
 calendar(){
  const y=month.getFullYear(),m=month.getMonth(),n=new Date(y,m+1,0).getDate();let g='';
@@ -267,6 +272,10 @@ const A={family,
  unfinish(id){const t=S.log.find(l=>l.id===id).title;reopen(id);save();toast(`${t} marked not done`)},
  delchore(id){const c=S.chores.find(x=>x.id===id);S.chores=S.chores.filter(x=>x.id!==id);$('#dlg').close();save();toast('To-do deleted',()=>S.chores.push(c))},
  buy(id){const s=S.shop.find(x=>x.id===id);s.done=!s.done;save()},
+ sortaz(){shopSort='az';localStorage.setItem('saintly-shop-sort','az');render()},sortcat(){shopSort='cat';localStorage.setItem('saintly-shop-sort','cat');render()},
+ shopitem(id){const s=S.shop.find(x=>x.id===id);if(!s)return;
+  open(`<h2 style="margin-bottom:16px">Edit item</h2><form data-f="shopitem" data-id="${id}"><label class="field">Item<input name="title" value="${esc(s.title)}" maxlength="120" required></label><label class="field">Category<select name="cat">${catOpts(catOf(s))}</select></label>${foot(id,'delshop')}</form>`)},
+ delshop(id){const s=S.shop.find(x=>x.id===id);S.shop=S.shop.filter(x=>x.id!==id);$('#dlg').close();save();toast('Item deleted',()=>S.shop.push(s))},
  clear(){const old=S.shop;S.shop=old.filter(x=>!x.done);save();toast('Bought items cleared',()=>S.shop=old)},
  cleardone(){const oldLog=S.log,oldCh=S.chores;S.log=[];S.chores=oldCh.filter(c=>!c.done);save();toast('Done to-dos cleared',()=>{S.log=oldLog;S.chores=oldCh})},
  clearmsgs(){if(!isAdmin||!confirm('Clear all messages for everyone in the family?'))return;const old=S.messages;S.messages=[];save();toast('Messages cleared',()=>S.messages=old)},
@@ -291,7 +300,8 @@ const A={family,
  wipe(){if(!confirm('Clear everything except the people? This cannot be undone.'))return;S.chores=[];S.log=[];S.shop=[];S.events=[];S.messages=[];$('#dlg').close();save()}
 };
 const F={
- shop(d){const k=s=>s.toLowerCase().replace(/\s+/g,' ');if(S.shop.some(x=>!x.done&&k(x.title)===k(d.title)))return"Silly Dinks - it's already on the list";S.shop.push({id:uid(),title:d.title,who:S.me})},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
+ shop(d){const k=s=>s.toLowerCase().replace(/\s+/g,' ');if(S.shop.some(x=>!x.done&&k(x.title)===k(d.title)))return"Silly Dinks - it's already on the list";S.shop.push({id:uid(),title:d.title,cat:catOf(d),who:S.me})},
+ shopitem(d,id){const s=S.shop.find(x=>x.id===id);if(s){s.title=d.title;s.cat=catOf(d)}},msg(d){S.messages.push({id:uid(),who:S.me,text:d.text,at:Date.now()})},
  chore(d,id){const c=S.chores.find(x=>x.id===id);if(c){if(c.due!==d.due)delete c.day;Object.assign(c,d)}else S.chores.push({id:uid(),...d})},
  event(d,id){const e=S.events.find(x=>x.id===id);e?Object.assign(e,d):S.events.push({id:uid(),...d});sel=d.date;month=date(d.date);month.setDate(1)},
  people(d){if(!isAdmin)return'Only '+(adminName||'one person')+' can change the family list.';
