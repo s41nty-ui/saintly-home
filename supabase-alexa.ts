@@ -15,7 +15,8 @@ const GUESS: [string, string[]][] = [
   ['Frozen', ['frozen', 'ice cream', 'ice lolly', 'lollies', 'ice cubes', 'fish fingers', 'chips', 'peas', 'pizza']],
   ['Dairy', ['milk', 'cheese', 'butter', 'yoghurt', 'yogurt', 'cream', 'eggs', 'cheddar', 'margarine']],
   ['Meat', ['chicken', 'beef', 'pork', 'lamb', 'mince', 'bacon', 'sausage', 'ham', 'turkey', 'steak', 'gammon', 'burgers', 'meat']],
-  ['Bakery', ['bread', 'rolls', 'baps', 'cake', 'croissant', 'muffin', 'crumpet', 'bagel', 'wraps', 'pitta', 'loaf', 'teacake', 'scones']],
+  ['Bakery', ['bread', 'rolls', 'baps', 'croissant', 'muffin', 'crumpet', 'bagel', 'wraps', 'pitta', 'loaf', 'teacake', 'scones']],
+  ['Treats', ['chocolate', 'chocolates', 'sweets', 'crisps', 'biscuit', 'cake', 'cookie', 'doughnut', 'donut', 'popcorn', 'haribo', 'mints', 'toffee', 'fudge', 'jaffa cake', 'kit kat', 'maltesers', 'buttons', 'treat']],
   ['Drinks', ['juice', 'squash', 'water', 'coke', 'cola', 'lemonade', 'beer', 'lager', 'wine', 'gin', 'vodka', 'whisky', 'tea bags', 'coffee', 'cider']],
   ['Fruit & Vegetables', ['apple', 'banana', 'orange', 'grape', 'pear', 'lemon', 'lime', 'strawberry', 'strawberries', 'raspberry', 'raspberries', 'blueberry', 'blueberries', 'melon', 'pineapple', 'mango', 'potato', 'carrot', 'onion', 'garlic', 'tomato', 'lettuce', 'cucumber', 'pepper', 'mushroom', 'broccoli', 'cauliflower', 'cabbage', 'sprout', 'parsnip', 'leek', 'celery', 'spinach', 'courgette', 'avocado', 'salad', 'swede', 'turnip']],
 ];
