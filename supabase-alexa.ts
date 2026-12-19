@@ -1,5 +1,5 @@
 // The Saintly Home: Supabase Edge Function "alexa".
-// Lets the family say "Alexa, tell Saintly Home to add milk" to put things on the shopping list.
+// Lets the family say "Alexa, open home list", then "milk" (or "Alexa, tell home list we need milk") to put things on the shopping list.
 // Paste this into Supabase > Edge Functions > Deploy a new function > Via Editor, name it alexa,
 // and turn OFF "Verify JWT" (Alexa can't send a Supabase key).
 // Needs the secret ALEXA_SKILL_ID (the skill's ID from the Alexa developer console), so only

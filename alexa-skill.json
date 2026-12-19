@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "saintly home",
+      "invocationName": "home list",
       "intents": [
         {
           "name": "AddItemIntent",
